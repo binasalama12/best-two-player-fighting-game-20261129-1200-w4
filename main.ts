@@ -1,23 +1,13 @@
-// Cinder Bout — hand-in program.
-// Copies the playable game and its screenshots into the output folder,
-// then asks the vendored dossier builder to describe them.
-import { cpSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { writeFileSync } from "node:fs";
-import { buildDossier, DossierError } from "./vendor/makefun-game.ts";
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier, DossierError } from './vendor/makefun-game.ts';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+// Resolve paths: this file lives in the repo root, output comes from env.
+const repoDir = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-// Start from a clean slate so stale files never leak into a submission.
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
-
-for (const folder of ["game", "screenshots"]) {
-  cpSync(join(here, folder), join(outDir, folder), { recursive: true });
-}
-
+// Caps required by the competition dossier format.
 const caps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
@@ -27,14 +17,23 @@ const caps = {
 };
 
 try {
-  const dossier = buildDossier(here, caps);
-  writeFileSync(join(outDir, "dossier.json"), dossier);
-  console.log(`Cinder Bout handed in: ${dossier.byteLength} dossier bytes -> ${outDir}`);
+  // The output directory may be a mount point: create if needed, never remove.
+  mkdirSync(outputDir, { recursive: true });
+
+  // Copy the playable game and its screenshots verbatim into the output.
+  cpSync(join(repoDir, 'game'), join(outputDir, 'game'), { recursive: true });
+  cpSync(join(repoDir, 'screenshots'), join(outputDir, 'screenshots'), {
+    recursive: true,
+  });
+
+  // buildDossier is synchronous and returns the dossier file as raw bytes;
+  // write them exactly as returned — no stringify, no re-encoding.
+  const dossierBytes = buildDossier(outputDir, caps);
+  writeFileSync(join(outputDir, 'dossier.json'), dossierBytes);
+  console.log(`dossier.json: ${dossierBytes.byteLength} bytes`);
 } catch (err) {
-  if (err instanceof DossierError) {
-    console.error(err.message);
-    process.exitCode = 1;
-  } else {
-    throw err;
-  }
+  const message = err instanceof Error ? err.message : String(err);
+  const kind = err instanceof DossierError ? 'DossierError' : 'Error';
+  console.error(`${kind}: ${message}`);
+  process.exitCode = 1;
 }
