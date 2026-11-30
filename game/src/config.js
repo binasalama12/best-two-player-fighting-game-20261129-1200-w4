@@ -32,7 +32,7 @@ export const FIGHTERS = [
     accent: "#ffd23e",
     hair: "#3a1c0d",
     startX: 380,
-    walkSpeed: 4.4,
+    walkSpeed: 4.45,
     jumpPower: 15.5,
     maxHealth: 100,
   },
